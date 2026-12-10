@@ -1,0 +1,33 @@
+name: Bootstrap project upload
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and unpack project zip
+        run: |
+          set -e
+          curl -L -o /tmp/android-3d.zip "https://muse.ai/files/1491641867358004/1786337872444387/3qjd8r2b35xxeryxq2vjryxn/android-3d.zip"
+          unzip -o /tmp/android-3d.zip -d /tmp/upload
+          find /tmp/upload -maxdepth 3 | sort
+          echo "=== android.yml ==="
+          cat /tmp/upload/android-3d/.github/workflows/android.yml
+          echo "=== pages.yml ==="
+          cat /tmp/upload/android-3d/.github/workflows/pages.yml
+          shopt -s dotglob
+          cp -a /tmp/upload/android-3d/. .
+          rm -f .github/workflows/android.yml .github/workflows/pages.yml .github/workflows/bootstrap.yml
+          git status --short
+          git config user.name "Etienne0101-lab"
+          git config user.email "Etienne0101-lab@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Add Gen3D Studio v1.1.0 project"
+          git push origin main
