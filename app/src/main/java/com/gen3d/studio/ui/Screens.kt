@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.gen3d.studio.*
-import com.gen3d.studio.data.Api
+import com.gen3d.studio.Api
 import com.gen3d.studio.data.AssetDao
 import com.gen3d.studio.data.AssetEntity
 import com.gen3d.studio.data.DeployStatus
