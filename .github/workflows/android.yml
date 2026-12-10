@@ -1,7 +1,5 @@
 name: Android + Backend
-
 on: [push, pull_request]
-
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -15,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -r backend/requirements.txt
+      - run: pip install -r backend/requirements.txt pytest
       - run: python -m pytest backend/tests -q
         working-directory: .
   android:
@@ -24,7 +22,28 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
-      - uses: android-actions/setup-android@v3
+      # Replaces android-actions/setup-android@v3, which failed with
+      # "Failed to find package 'tools'" / sdkmanager exit 1. Install the
+      # SDK explicitly via the official cmdline-tools zip (pinned build
+      # 11076708) so the sdkmanager path is under our control.
+      - name: Install Android SDK
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="$HOME/Android/sdk"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools
+          mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
+          mv /tmp/cmdline-tools/cmdline-tools/* "$ANDROID_HOME/cmdline-tools/latest/"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+      - uses: gradle/actions/setup-gradle@v3
       - run: ./gradlew assembleDebug testDebugUnitTest --stacktrace
       - uses: actions/upload-artifact@v4
         with: { name: gen3d-debug-apk, path: app/build/outputs/apk/debug/*.apk }
