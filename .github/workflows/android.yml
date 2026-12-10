@@ -44,6 +44,8 @@ jobs:
           yes | sdkmanager --licenses || true
           sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
       - uses: gradle/actions/setup-gradle@v3
-      - run: ./gradlew assembleDebug testDebugUnitTest --stacktrace
+        with:
+          gradle-version: "8.7"
+      - run: gradle assembleDebug testDebugUnitTest --stacktrace
       - uses: actions/upload-artifact@v4
         with: { name: gen3d-debug-apk, path: app/build/outputs/apk/debug/*.apk }
