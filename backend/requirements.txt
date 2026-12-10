@@ -4,6 +4,7 @@ httpx==0.28.1
 pydantic==2.10.4
 python-multipart==0.0.20
 numpy==2.2.1
+trimesh==5.2.3
 
 # Test-only: so `pip install -r backend/requirements.txt` alone gives pytest.
 pytest==8.3.4

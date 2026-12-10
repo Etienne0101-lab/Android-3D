@@ -3,7 +3,7 @@ android {
     namespace = "com.gen3d.studio"; compileSdk = 34
     defaultConfig {
         applicationId = "com.gen3d.studio"; minSdk = 26; targetSdk = 34
-        versionCode = 1; versionName = "1.0.0"
+        versionCode = 2; versionName = "2.1.0"
         buildConfigField("String", "BACKEND_URL", "\"http://10.0.2.2:8000\"")
     }
     buildFeatures { compose = true; buildConfig = true }

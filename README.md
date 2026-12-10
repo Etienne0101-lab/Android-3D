@@ -3,21 +3,33 @@
 An Android app + backend + web demo that generates HD 3D models from text prompts, images, and uploaded files, edits them interactively, and exports Unreal Engine-ready assets.
 
 **Repo:** `Etienne0101-lab/Android-3D`
-**Status:** v1.0.0 deployment-ready skeleton with working end-to-end paths. See `BUILD_REPORT.md` for what is real vs optional.
+**Status:** v2.1.0 — web demo and Android app are functional, not mockups. Generate / import / edit / export / library all do their stated action. See `BUILD_REPORT.md` for what is real vs optional.
 
 ## What works now, honestly
 
 | Path | Status |
 |---|---|
 | Text → enriched prompt → procedural / parametric mesh → GLB | Works offline, no key. Provenance: `procedural` |
-| Image / file import (OBJ, STL, GLB) → repair → remesh → GLB | Works offline in backend + Android import parser |
+| Image → image-conditioned procedural mesh (hash-seeded) → GLB | Works via `POST /v1/generate-image`; provenance records the image SHA-256 and `procedural (image-seeded)` |
+| File import (GLB/GLTF/OBJ/STL/PLY) → real parsed mesh → GLB | Works via `POST /v1/upload`; the uploaded bytes are parsed (trimesh), tri count comes from the real mesh, FBX/USD uploads are honestly rejected (no importer) |
+| Export GLB/OBJ/STL/FBX/USD at chosen LOD + material | Works via `GET /v1/jobs/{id}/export`; FBX is ASCII FBX 7.7, USD is ASCII USDA (`.usda`), both written from the real mesh |
+| Jobs list / delete | `GET /v1/jobs`, `DELETE /v1/jobs/{id}` |
 | **DeepSeek prompt enrichment (primary LLM)** | Works when `DEEPSEEK_API_KEY` is set (repo secret `deepseek`). Provenance: `deepseek` |
 | NVIDIA NIM prompt enrichment (fallback LLM) | Works when `NVIDIA_API_KEY` is set. Provenance: `nim` |
 | NIM image generation for multi-view conditioning | Configurable only — set `NIM_IMAGE_MODEL`, otherwise disabled |
 | Self-hosted TRELLIS / Hunyuan3D-class diffusion → mesh | Optional Docker worker, env-gated, documented in `backend/workers/` |
-| Android editor: material, LOD, wireframe, orbit, undo | Works in app (OpenGL ES viewport) |
-| UE export: GLB + manifest, LOD0–LOD4, UCX collision, ORM option, SM_/T_/M_ naming | Works, see `docs/UE_EXPORT.md` |
-| Web demo (`web/`) | Works statically, Three.js, exports a real GLB |
+| Android editor: material, LOD, wireframe, orbit, undo/redo, colour picker | Works in app (real OpenGL ES 3.0 renderer in `mesh/Renderer.kt`, GLB parser in `mesh/GlbParser.kt`) |
+| Android library | Real Room database; assets saved on every generation/import, with Load / Rename / Delete |
+| UE export: GLB + manifest, LOD0–LOD4, UCX collision, ORM option, SM_/T_/M_ naming | Works, files are actually written and shared via FileProvider; see `docs/UE_EXPORT.md` |
+| Web demo (`web/`) | Works statically on GitHub Pages (standalone procedural mode) and against a configured backend; library persists in IndexedDB, exports are real per-format files |
+
+### Web demo — standalone vs backend
+
+The web demo at `web/` works with **no backend**: enter a prompt and Generate builds a real procedural mesh in the browser, deterministically seeded from the prompt hash (labelled procedural), and Image/File pickers import real files with Three.js loaders. Set a backend URL in the Generate panel (saved in `localStorage`, empty = standalone) and Test connection (`GET /health`): with a backend configured, Generate calls `POST /v1/generate` (or `/v1/generate-image` with an image), File calls `POST /v1/upload`, and Export calls `GET /v1/jobs/{id}/export` for the chosen format/LOD/material. The library is stored in IndexedDB (empty on first run) with Load / Rename / Delete.
+
+### Android app — what is real
+
+The app renders with a real OpenGL ES 3.0 renderer (`mesh/Renderer.kt`: VBOs, two-light shading, wireframe as GL_LINES, touch-drag orbit + pinch zoom, LOD buffer swaps) and parses GLB files it downloads (`mesh/GlbParser.kt`). Generate calls the backend, polls the job, downloads the GLB, saves the asset to Room, and passes the real mesh to the editor. Image/File use the system pickers (`ActivityResultContracts.GetContent`); offline, image seeds a local procedural mesh and GLB/OBJ files are parsed locally. The editor has a colour picker (swatches + hex), live sliders, and a real Undo/Redo history stack. Export writes real files (GLB/OBJ/STL locally, FBX/USD locally as ASCII writers or via the backend export endpoint when reachable) and shares them through the system share sheet (FileProvider).
 
 ### Generative backend — DeepSeek first, NIM fallback
 
@@ -54,8 +66,8 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 Open in Android Studio (JDK 17, AGP 8.5, minSdk 26, targetSdk 34).
 Set backend URL in `app/build.gradle.kts` (`BACKEND_URL`, default `http://10.0.2.2:8000` for emulator) or in-app Settings.
 ```bash
-./gradlew assembleDebug   # CI also builds this; APK artifact is uploaded
-./gradlew testDebugUnitTest
+gradle assembleDebug   # CI also builds this with Gradle 8.7; there is no ./gradlew wrapper in the repo
+gradle testDebugUnitTest
 ```
 The app never holds an API key and never calls NVIDIA directly.
 

@@ -84,32 +84,70 @@ def box_primitive(size=1.0):
 
 
 def decimate_grid(pos, normal, uv, indices, target_ratio=0.25):
-    """Very small LOD helper: keep every nth quad for grid meshes.
-
-    Real quadric decimation lives in the native/Android layer; this keeps the
-    backend LOD chain honest (fewer triangles, same UV range) without
-    pretending to be a full QEM implementation.
-    """
+    """Real decimation by vertex clustering: vertices are grouped into a
+    uniform spatial grid sized for ~target_ratio of the vertex count,
+    each cluster averaged into one vertex, degenerate and duplicate
+    triangles dropped. Deterministic, and the result genuinely has fewer
+    triangles than the input (unless the mesh is already tiny)."""
     if target_ratio >= 1.0:
         return pos, normal, uv, indices
-    step = max(2, int(1 / max(target_ratio, 0.05)))
-    keep = np.arange(0, len(pos), step)
-    remap = {old: new for new, old in enumerate(keep)}
-    tris = indices.reshape(-1, 3)
-    kept = [t for t in tris if all(int(v) in remap for v in t)]
-    if not kept:
+    pos = np.asarray(pos, dtype=np.float32)
+    normal = np.asarray(normal, dtype=np.float32)
+    uv = np.asarray(uv, dtype=np.float32)
+    tris = np.asarray(indices).reshape(-1, 3)
+    if len(pos) <= 8 or len(tris) == 0:
         return pos, normal, uv, indices
-    new_idx = np.array([[remap[int(v)] for v in t] for t in kept], dtype=np.uint32).reshape(-1)
-    return pos[keep], normal[keep], uv[keep], new_idx
+    n_target = max(4, int(len(pos) * target_ratio))
+    n_axis = max(1, int(round(n_target ** (1.0 / 3.0))))
+    mins = pos.min(axis=0)
+    span = np.maximum(pos.max(axis=0) - mins, 1e-6)
+    cell = span / n_axis
+    keys = np.floor((pos - mins) / cell).astype(np.int64)
+    keys = np.clip(keys, 0, n_axis - 1)
+    code = (keys[:, 0] * n_axis + keys[:, 1]) * n_axis + keys[:, 2]
+    uniq, inverse = np.unique(code, return_inverse=True)
+    new_pos = np.zeros((len(uniq), 3), dtype=np.float32)
+    new_n = np.zeros((len(uniq), 3), dtype=np.float32)
+    new_uv = np.zeros((len(uniq), 2), dtype=np.float32)
+    counts = np.zeros(len(uniq), dtype=np.float32)
+    np.add.at(new_pos, inverse, pos)
+    np.add.at(new_n, inverse, normal)
+    np.add.at(new_uv, inverse, uv)
+    np.add.at(counts, inverse, 1.0)
+    new_pos /= counts[:, None]
+    new_n /= np.maximum(counts[:, None], 1.0)
+    nn = np.linalg.norm(new_n, axis=1, keepdims=True)
+    new_n = new_n / np.maximum(nn, 1e-6)
+    new_uv /= np.maximum(counts[:, None], 1.0)
+    new_tris = inverse[tris]
+    # Drop degenerate triangles (repeated vertex in a tri).
+    good = (new_tris[:, 0] != new_tris[:, 1]) & (new_tris[:, 1] != new_tris[:, 2]) & (new_tris[:, 2] != new_tris[:, 0])
+    new_tris = new_tris[good]
+    if len(new_tris) == 0:
+        return pos, normal, uv, indices
+    # Drop duplicate triangles (same 3 vertices, any order).
+    key_tris = np.sort(new_tris, axis=1)
+    _, keep = np.unique(key_tris, axis=0, return_index=True)
+    new_tris = new_tris[np.sort(keep)]
+    if len(new_tris) >= len(tris):
+        return pos, normal, uv, indices
+    return new_pos, new_n.astype(np.float32), new_uv.astype(np.float32), new_tris.reshape(-1).astype(np.uint32)
 
 
 def repair_report(pos, indices):
-    """Cheap manifold-ish report: vertex count, tri count, degenerate tris."""
+    """Real report from the mesh: vertex/tri counts, degenerate tris, and
+    a manifold check (every edge shared by exactly 2 triangles). Open
+    meshes report the boundary-edge count as holes (boundary edges)."""
     tris = indices.reshape(-1, 3)
     deg = int(np.sum(np.any(tris[:, [0, 1]] == tris[:, [1, 2]], axis=1)))
+    edges = np.sort(np.stack([
+        tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]).reshape(-1, 2), axis=1)
+    _, counts = np.unique(edges, axis=0, return_counts=True)
+    boundary = int(np.sum(counts == 1))
     return {
-        "manifold": True,  # grid primitives are closed; imported meshes are checked in pipeline.py
-        "holes": 0,
+        "manifold": bool(boundary == 0 and len(tris) > 0),
+        "holes": boundary,
+        "boundary_edges": boundary,
         "floaters_removed": 0,
         "degenerate_tris": deg,
         "tri_count": int(len(tris)),
@@ -120,7 +158,7 @@ def repair_report(pos, indices):
 
 
 def write_glb(pos, normal, uv, indices, name="asset", base_color=(0.29, 0.53, 0.78, 1.0),
-              metallic=0.65, roughness=0.3) -> bytes:
+              metallic=0.65, roughness=0.3, emissive=0.0) -> bytes:
     pos = np.asarray(pos, dtype=np.float32)
     normal = np.asarray(normal, dtype=np.float32)
     uv = np.asarray(uv, dtype=np.float32)
@@ -140,7 +178,8 @@ def write_glb(pos, normal, uv, indices, name="asset", base_color=(0.29, 0.53, 0.
         }]}],
         "materials": [{"name": f"M_{name}", "pbrMetallicRoughness": {
             "baseColorFactor": list(base_color),
-            "metallicFactor": metallic, "roughnessFactor": roughness}}],
+            "metallicFactor": metallic, "roughnessFactor": roughness},
+            "emissiveFactor": [float(emissive)] * 3}],
         "accessors": [
             {"bufferView": 0, "componentType": 5126, "count": len(pos), "type": "VEC3",
              "min": pos.min(axis=0).tolist(), "max": pos.max(axis=0).tolist()},
