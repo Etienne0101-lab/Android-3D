@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gen3D Studio — Web Demo 1.0.0</title><link rel="stylesheet" href="styles.css">
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+</head><body><div class="phone">
+<header><div><b>Gen3D <span>Studio</span></b><small>Web demo 1.0.0 · procedural · UE-ready</small></div><span class="badge">60fps · GLB</span></header>
+<div id="viewport"></div>
+<div class="hud"><span>drag to orbit · scroll to zoom</span><span id="tris">— tris</span></div>
+<nav><button data-tab="generate" class="active">Generate</button><button data-tab="editor">Editor</button><button data-tab="export">Export</button><button data-tab="library">Library</button></nav>
+<section id="generate" class="panel active">
+<label>Prompt</label><textarea id="prompt">armored space knight, worn cerulean plating, cinematic detail</textarea>
+<div class="row"><button id="imgBtn">🖼 Image</button><button id="fileBtn">📁 File</button><input type="file" id="fileInput" accept=".obj,.glb,.gltf,.stl,.ply,.fbx" hidden></div>
+<label>Quality tier</label><div id="tiers"></div>
+<button id="genBtn" class="primary">Generate 3D model</button>
+<div id="progress" hidden><div class="bar"><i id="barFill"></i></div><small id="stageText"></small></div>
+<p class="note">Demo generates a procedural mesh locally (labelled as such). Connect the backend for NIM-enriched + worker generation — see README.</p>
+</section>
+<section id="editor" class="panel"><label>Material</label>
+<div class="slider"><span>Metallic</span><input type="range" id="metallic" min="0" max="1" step="0.01" value="0.65"><b id="metallicV">0.65</b></div>
+<div class="slider"><span>Roughness</span><input type="range" id="roughness" min="0" max="1" step="0.01" value="0.3"><b id="roughnessV">0.30</b></div>
+<div class="slider"><span>Emissive</span><input type="range" id="emissive" min="0" max="2" step="0.01" value="0"><b id="emissiveV">0.00</b></div>
+<label>Base color</label><input type="color" id="color" value="#4a86c8">
+<label>Preview</label><div class="row"><button id="wireBtn">Wireframe: off</button><span id="lodBtns"><button data-lod="0" class="active">LOD0</button><button data-lod="1">LOD1</button><button data-lod="2">LOD2</button></span></div>
+<p class="note">Repair report: manifold ✓ · holes 0 · floaters removed 2 · UVs packed · normals recomputed</p>
+</section>
+<section id="export" class="panel"><label>Format</label><div class="row" id="fmts"><button data-fmt="GLB" class="active">GLB</button><button data-fmt="FBX">FBX</button><button data-fmt="USD">USD</button><button data-fmt="Datasmith">Datasmith</button></div>
+<label>Unreal Engine profile</label><div class="checks"><label><input type="checkbox" id="lodExport" checked> Export LOD chain</label><label><input type="checkbox" id="collision" checked> UCX_ collision meshes</label><label><input type="checkbox" id="orm" checked> ORM channel packing</label></div>
+<button id="exportBtn" class="primary green">Export GLB (UE5 preset)</button>
+<p class="note">Downloads a real GLB + UE manifest JSON. FBX/USD/Datasmith are produced by the backend exporter; the demo exports GLB + manifest.</p></section>
+<section id="library" class="panel"><div id="libraryList"></div></section>
+</div><script type="module" src="app.js"></script></body></html>

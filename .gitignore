@@ -1,0 +1,9 @@
+.env
+local.properties
+*.jks
+*.keystore
+build/
+.gradle/
+__pycache__/
+.venv/
+*.apk
