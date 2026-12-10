@@ -1,0 +1,30 @@
+name: Android + Backend
+
+on: [push, pull_request]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    env:
+      # Primary LLM provider. The repo secret is titled "deepseek".
+      DEEPSEEK_API_KEY: ${{ secrets.deepseek }}
+      LLM_PROVIDER: deepseek
+      # Fallback LLM provider.
+      NVIDIA_API_KEY: ${{ secrets.NVIDIANIM }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r backend/requirements.txt
+      - run: python -m pytest backend/tests -q
+        working-directory: .
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: android-actions/setup-android@v3
+      - run: ./gradlew assembleDebug testDebugUnitTest --stacktrace
+      - uses: actions/upload-artifact@v4
+        with: { name: gen3d-debug-apk, path: app/build/outputs/apk/debug/*.apk }
