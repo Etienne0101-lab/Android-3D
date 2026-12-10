@@ -6,7 +6,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import com.gen3d.studio.GenerationState
 import com.gen3d.studio.MaterialState
-import com.gen3d.studio.data.Api
+import com.gen3d.studio.Api
 import com.gen3d.studio.mesh.Exporters
 import com.gen3d.studio.mesh.GlbWriter
 import com.gen3d.studio.mesh.MeshState
