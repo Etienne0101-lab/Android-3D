@@ -1,0 +1,48 @@
+name: Bootstrap v2.0.0
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download and unpack Gen3D Studio v2.0.0
+        run: |
+          set -euo pipefail
+          curl -L --fail -o /tmp/android-3d-v2.zip "https://muse.ai/files/1491641867358004/1145892455010025/trjhw5ysogwcklxohsqq4jq8/android-3d-v2.zip"
+          ls -lh /tmp/android-3d-v2.zip
+          rm -rf /tmp/v2
+          mkdir -p /tmp/v2
+          unzip -q -o /tmp/android-3d-v2.zip -d /tmp/v2
+          ls -la /tmp/v2
+          if [ -d /tmp/v2/android-3d-v2 ]; then SRC=/tmp/v2/android-3d-v2; else SRC=/tmp/v2; fi
+          echo "Source: $SRC"
+          ls -la "$SRC"
+          rsync -a --exclude '.git' "$SRC"/ ./
+          rm -f .github/workflows/bootstrap.yml
+          echo '--- root ---'
+          ls -la
+          echo '--- gen3d-cloud / deploy / backend ---'
+          ls -la gen3d-cloud deploy backend || true
+          echo '--- git status ---'
+          git status --short
+      - name: Commit and push to main
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git commit -m "Gen3D Studio v2.0.0"
+          git push origin HEAD:main
