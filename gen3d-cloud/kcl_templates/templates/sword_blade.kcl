@@ -1,0 +1,11 @@
+// template: sword_blade
+// params: width=40, height=300, thickness=5
+// A long flat blade blank (rectangle profile, extruded thin).
+@settings(defaultLengthUnit = mm)
+startSketchOn('XY')
+  |> startProfileAt([0, 0])
+  |> line([{{width}}, 0])
+  |> line([0, {{height}}])
+  |> line([-{{width}}, 0])
+  |> close()
+  |> extrude(length = {{thickness}})

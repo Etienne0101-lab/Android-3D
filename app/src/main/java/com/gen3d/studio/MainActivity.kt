@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.gen3d.studio.ui.*
+import com.gen3d.studio.data.DeployStatus
 
 /** Gen3D Studio — Generate / Editor / Export / Library.
  *  The app never holds an API key and never calls NVIDIA directly;
@@ -23,6 +24,10 @@ class MainActivity : ComponentActivity() {
                 var lod by remember { mutableIntStateOf(0) }
                 var wireframe by remember { mutableStateOf(false) }
                 var job by remember { mutableStateOf<GenerationState?>(null) }
+                var deployStatus by remember { mutableStateOf("Checking backend…") }
+                LaunchedEffect(Unit) {
+                    deployStatus = DeployStatus.check(BuildConfig.BACKEND_URL).message
+                }
                 Scaffold(bottomBar = {
                     NavigationBar {
                         listOf("generate", "editor", "export", "library").forEach { t ->
@@ -35,6 +40,7 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.padding(pad).fillMaxSize()) {
                         Text("Gen3D Studio", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp))
                         Text("Vulkan-class viewport · UE5-ready export", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp, 0.dp))
+                        Text(deployStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp, 0.dp))
                         Viewport3D(material, lod, wireframe, Modifier.fillMaxWidth().height(300.dp))
                         when (tab) {
                             "generate" -> GenerateScreen(onJob = { job = it; tab = "editor" })

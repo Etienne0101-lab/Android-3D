@@ -1,0 +1,207 @@
+# Gen3D Cloud deploy stack — Gen3D Studio v1.2.0
+# Plain `docker compose -f deploy/docker-compose.yml up -d` starts the
+# CPU-only stack (api, backend, redis, minio, minio-init, kcl-worker).
+#   --profile gpu   adds the diffusion GPU worker (needs an NVIDIA GPU + nvidia runtime)
+#   --profile mcp   adds the Zoo MCP server (needs ZOO_API_TOKEN)
+# All secrets come from deploy/.env (see deploy/.env.example). No key value
+# is committed in this repo. The api image is built from the repo root with
+# gen3d-cloud/Dockerfile (that Dockerfile COPYs gen3d-cloud/ and backend/*.py,
+# so its build context must be the repo root, not gen3d-cloud/ itself);
+# the app listens on container port 8000, mapped to host :8080.
+name: gen3d
+
+services:
+  api:
+    # Sibling Dockerfile builds from the REPO ROOT (its COPY lines are
+    # `COPY gen3d-cloud/ ...` and `COPY backend/*.py ...`), and the app
+    # listens on container port 8000 — host :8080 maps to it.
+    build:
+      context: ..
+      dockerfile: gen3d-cloud/Dockerfile
+    image: gen3d-cloud:latest
+    container_name: gen3d-api
+    ports:
+      - "8080:8000"
+    env_file:
+      - .env
+    environment:
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+      S3_BUCKET: ${S3_BUCKET:-gen3d-assets}
+      STORE_BACKEND: ${STORE_BACKEND:-s3}
+      GEN3D_WORKER: ${GEN3D_WORKER:-none}
+      GEN3D_WORKER_URL: ${GEN3D_WORKER_URL:-http://gpu-worker:8001}
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      # Inside the container the app listens on 8000 (host :8080 maps to it).
+      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+    volumes:
+      - gen3d-data:/data
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: gen3d-studio-backend:latest
+    container_name: gen3d-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      GEN3D_WORKER: ${GEN3D_WORKER:-none}
+      GEN3D_WORKER_URL: ${GEN3D_WORKER_URL:-http://gpu-worker:8001}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+    depends_on:
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+    volumes:
+      - gen3d-data:/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: gen3d-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+
+  minio:
+    image: minio/minio:latest
+    container_name: gen3d-minio
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-gen3d}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-in-env}
+    command: server /data --console-address :9001
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+    volumes:
+      - minio-data:/data
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: gen3d-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-gen3d}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-change-me-in-env}
+      S3_BUCKET: ${S3_BUCKET:-gen3d-assets}
+    entrypoint: ["sh", "-c", "mc alias set local http://minio:9000 \"$MINIO_ROOT_USER\" \"$MINIO_ROOT_PASSWORD\" && mc mb --ignore-existing \"local/$S3_BUCKET\" && echo \"bucket $S3_BUCKET ready\""]
+    restart: "no"
+
+  kcl-worker:
+    # Same image as api. Placeholder command until the sibling workstream
+    # provides gen3d-cloud/kcl_worker.py — then switch this to
+    # `command: ["python", "-m", "kcl_worker"]`. The placeholder imports
+    # kcl.py, reports ready, and idles; it never fails the stack if the
+    # KCL module is not there yet.
+    image: gen3d-cloud:latest
+    container_name: gen3d-kcl-worker
+    env_file:
+      - .env
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["sh", "-c", "python -c \"import kcl; print('kcl-worker: kcl module ready', flush=True)\" || echo 'kcl-worker: kcl module not available yet (placeholder loop)'; echo 'kcl-worker: idle — replace with python -m kcl_worker once gen3d-cloud/kcl_worker.py lands'; exec sleep infinity"]
+    healthcheck:
+      # Liveness-only probe: PID 1 (sleep) is alive iff the container is up.
+      # A real readiness probe belongs in kcl_worker.py once it exists.
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    volumes:
+      - gen3d-data:/data
+
+  gpu-worker:
+    profiles: ["gpu"]
+    # NOTE: `diffusion_worker` is not provided by gen3d-cloud/ yet
+    # (verified 2026-12-09) — this profile will crash-loop until that
+    # module lands. It is profile-gated, so plain `up` is unaffected.
+    image: gen3d-cloud:latest
+    container_name: gen3d-gpu-worker
+    env_file:
+      - .env
+    environment:
+      GEN3D_WORKER: ${GEN3D_WORKER:-trellis}
+      GEN3D_WORKER_URL: ${GEN3D_WORKER_URL:-http://gpu-worker:8001}
+    command: ["python", "-m", "diffusion_worker"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      # Liveness-only probe; the diffusion worker exposes no HTTP health
+      # endpoint of its own. PID 1 alive == container up.
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    volumes:
+      - gen3d-data:/data
+
+  zoo-mcp:
+    profiles: ["mcp"]
+    image: python:3.12-slim
+    container_name: gen3d-zoo-mcp
+    environment:
+      ZOO_API_TOKEN: ${ZOO_API_TOKEN:-}
+    # Documented zoo-mcp entrypoint (stdio MCP server). Only start this
+    # profile when ZOO_API_TOKEN is set; without a token the server cannot
+    # authenticate to the Zoo hosted API.
+    command: ["sh", "-c", "pip install --no-cache-dir zoo_mcp && python -m zoo_mcp"]
+    healthcheck:
+      # Liveness-only probe (stdio MCP server, no HTTP endpoint).
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+  minio-data:
+  gen3d-data:

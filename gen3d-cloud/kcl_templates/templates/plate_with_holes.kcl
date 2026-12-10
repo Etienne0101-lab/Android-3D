@@ -1,0 +1,12 @@
+// template: plate_with_holes
+// params: width=100, height=60, thickness=6, hole_radius=5, hole_x=25, hole_y=15
+// A rectangular plate with a centred through-hole.
+@settings(defaultLengthUnit = mm)
+startSketchOn('XY')
+  |> startProfileAt([0, 0])
+  |> line([{{width}}, 0])
+  |> line([0, {{height}}])
+  |> line([-{{width}}, 0])
+  |> close()
+  |> hole(circle({ center: [{{hole_x}}, {{hole_y}}], radius: {{hole_radius}} }))
+  |> extrude(length = {{thickness}})

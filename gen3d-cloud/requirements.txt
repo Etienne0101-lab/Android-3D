@@ -1,0 +1,10 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+httpx==0.28.1
+pydantic==2.10.4
+numpy==2.2.1
+# Optional: S3 backend only (boto3). Local store needs nothing extra.
+# boto3>=1.35  # uncomment for STORE_BACKEND=s3
+
+# Test dependency
+pytest==8.3.4

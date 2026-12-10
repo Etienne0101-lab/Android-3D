@@ -1,0 +1,12 @@
+// template: bracket
+// params: width=60, height=40, thickness=8, hole_radius=4, hole_x=30, hole_y=20
+// A flat mounting bracket plate with a mounting hole.
+@settings(defaultLengthUnit = mm)
+startSketchOn('XY')
+  |> startProfileAt([0, 0])
+  |> line([{{width}}, 0])
+  |> line([0, {{height}}])
+  |> line([-{{width}}, 0])
+  |> close()
+  |> hole(circle({ center: [{{hole_x}}, {{hole_y}}], radius: {{hole_radius}} }))
+  |> extrude(length = {{thickness}})

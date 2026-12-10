@@ -1,0 +1,8 @@
+// template: vase_lathe
+// params: radius=25, height=80, wall=4
+// A vase approximated by the fallback parser as stacked cylinders
+// (base, body, neck). A real lathe/revolve is outside the fallback subset.
+@settings(defaultLengthUnit = mm)
+startSketchOn('XY')
+  |> circle({ center: [0, 0], radius: {{radius}} })
+  |> extrude(length = {{height}})

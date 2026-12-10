@@ -52,14 +52,35 @@ def torus_knot(p=2, q=3, radius=0.7, tube=0.26, tubular=220, radial=44):
 
 
 def box_primitive(size=1.0):
-    pos = np.array([
+    """Closed unit box: 24 vertices (4 per face), 12 triangles, all 6 faces.
+
+    NOTE (2026-12-10): the original version only emitted the -Z and +Z
+    faces (4 tris) while repair_report still claimed manifold=True. Fixed
+    here so KCL-fallback rectangle extrusions are real closed boxes.
+    """
+    # (corner indices into the 8 corners below, normal) per face
+    corners = np.array([
         [-.5, -.5, -.5], [.5, -.5, -.5], [.5, .5, -.5], [-.5, .5, -.5],
         [-.5, -.5, .5], [.5, -.5, .5], [.5, .5, .5], [-.5, .5, .5],
     ], dtype=np.float32) * size
-    n = np.array([[0, 0, -1]] * 4 + [[0, 0, 1]] * 4, dtype=np.float32)
-    uv = np.array([[0, 0], [1, 0], [1, 1], [0, 1]] * 2, dtype=np.float32)
-    idx = np.array([0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6], dtype=np.uint32)
-    return pos, n, uv, idx
+    faces = [
+        ([0, 1, 2, 3], [0, 0, -1]),   # -Z
+        ([4, 6, 5, 7], [0, 0, 1]),    # +Z (winding flipped for outward normal)
+        ([0, 4, 5, 1], [0, -1, 0]),   # -Y
+        ([3, 2, 6, 7], [0, 1, 0]),    # +Y
+        ([0, 3, 7, 4], [-1, 0, 0]),   # -X
+        ([1, 5, 6, 2], [1, 0, 0]),    # +X
+    ]
+    pos, n, uv, idx = [], [], [], []
+    for ci, normal in faces:
+        base = len(pos)
+        for k, c in enumerate(ci):
+            pos.append(corners[c])
+            n.append(normal)
+            uv.append([[0, 0], [1, 0], [1, 1], [0, 1]][k])
+        idx += [base, base + 1, base + 2, base, base + 2, base + 3]
+    return (np.array(pos, dtype=np.float32), np.array(n, dtype=np.float32),
+            np.array(uv, dtype=np.float32), np.array(idx, dtype=np.uint32))
 
 
 def decimate_grid(pos, normal, uv, indices, target_ratio=0.25):

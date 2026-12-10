@@ -1,0 +1,11 @@
+// template: crate
+// params: width=200, height=150, thickness=10
+// A storage crate blank (rectangle profile, extruded).
+@settings(defaultLengthUnit = mm)
+startSketchOn('XY')
+  |> startProfileAt([0, 0])
+  |> line([{{width}}, 0])
+  |> line([0, {{height}}])
+  |> line([-{{width}}, 0])
+  |> close()
+  |> extrude(length = {{thickness}})

@@ -1,0 +1,12 @@
+// template: drone_body
+// params: width=180, height=120, thickness=14, hole_radius=8, hole_x=90, hole_y=60
+// A drone body plate with a centre mounting hole.
+@settings(defaultLengthUnit = mm)
+startSketchOn('XY')
+  |> startProfileAt([0, 0])
+  |> line([{{width}}, 0])
+  |> line([0, {{height}}])
+  |> line([-{{width}}, 0])
+  |> close()
+  |> hole(circle({ center: [{{hole_x}}, {{hole_y}}], radius: {{hole_radius}} }))
+  |> extrude(length = {{thickness}})

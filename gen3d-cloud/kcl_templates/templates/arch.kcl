@@ -1,0 +1,12 @@
+// template: arch
+// params: width=120, height=80, thickness=12
+// A rectangular archway blank (rectangle profile, extruded).
+// The opening is cut by a later stage; the fallback builds the blank.
+@settings(defaultLengthUnit = mm)
+startSketchOn('XY')
+  |> startProfileAt([0, 0])
+  |> line([{{width}}, 0])
+  |> line([0, {{height}}])
+  |> line([-{{width}}, 0])
+  |> close()
+  |> extrude(length = {{thickness}})

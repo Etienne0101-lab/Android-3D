@@ -59,6 +59,37 @@ Set backend URL in `app/build.gradle.kts` (`BACKEND_URL`, default `http://10.0.2
 ```
 The app never holds an API key and never calls NVIDIA directly.
 
+## Gen3D Cloud — KittyCAD-native engine + deploy quickstart
+
+v1.2.0 adds a KittyCAD-native generation path alongside the procedural /
+diffusion paths. Full engine doc: `docs/KITTYCAD_ENGINE.md`.
+
+- **KCL engine:** `POST /v1/generate {"prompt": "...", "engine": "kcl"}` —
+  prompt → KCL (`gen3d-cloud/kcl.py`: `prompt_to_kcl`) → GLB via the local
+  KCL fallback interpreter (`execute_kcl_fallback`), provenance
+  `engine: "kcl"`, KCL source returned as `kcl` and at `GET /v1/kcl/{job_id}`.
+  Default `engine` is still `"procedural"`, so existing callers are unchanged.
+  Without `gen3d-cloud/` the KCL path returns HTTP 503 instead of silently
+  falling back.
+- **KittyCAD note:** the Zoo engine itself is **hosted** (`api.zoo.dev`),
+  not self-hosted — text-to-cad returns KCL code and/or a STEP file (outputs
+  may be absent; poll `/async/operations/{id}`), and full local KCL execution
+  needs the Zoo CLI / kcl-lib. The local fallback interpreter supports only
+  a small KCL subset (rectangle/circle profiles, extrude, hole;
+  subtract/union are stubs). Diffusion still needs a GPU worker.
+- **Deploy:** the whole stack (cloud API `:8080`, backend `:8000`, Redis,
+  MinIO `:9000`/`:9001`) is in `deploy/` — see `deploy/README.md`.
+  ```bash
+  ./deploy/install.sh                                              # CPU-only stack, idempotent
+  docker compose -f deploy/docker-compose.yml up -d                 # same, without the script
+  docker compose -f deploy/docker-compose.yml --profile gpu up -d  # + diffusion GPU worker (needs NVIDIA GPU)
+  docker compose -f deploy/docker-compose.yml --profile mcp up -d  # + Zoo MCP server (needs ZOO_API_TOKEN)
+  ```
+  Plain `up` works with no GPU and no Zoo token. Set `DEEPSEEK_API_KEY` /
+  `ZOO_API_TOKEN` in `deploy/.env` (created from `deploy/.env.example` on
+  first run, never overwritten) and re-run install.sh. The Android app
+  shows the backend status on first run (`DeployStatus`, `GET /health`).
+
 ## Secrets — how to wire them
 
 No key value is in this repo, ever. The backend reads keys from the environment only; the Android app never holds one.
@@ -92,10 +123,12 @@ Full guide: `docs/UE_EXPORT.md`. Architecture: `docs/ARCHITECTURE.md`. API: `doc
 ```
 app/          Android (Kotlin + Compose, OpenGL ES viewport, Room, GLB writer)
 backend/      FastAPI generation service + NIM client + UE export + GLB writer
+gen3d-cloud/  KittyCAD-native cloud service (KCL templates/interpreter, Zoo client) — sibling-owned
+deploy/       Docker Compose stack (cloud API, backend, Redis, MinIO) + install.sh
 web/          Static Three.js demo (same Generate/Editor/Export/Library tabs)
 ue-plugin/    Unreal .uplugin skeleton + Python bulk importer
 .github/      android.yml (APK + tests), pages.yml (web demo)
-docs/         Architecture, UE export, API, Security
+docs/         Architecture, UE export, API, Security, KittyCAD engine
 ```
 
 ## Tiers

@@ -1,0 +1,9 @@
+// template: gear_blank
+// params: radius=30, thickness=10, teeth=12, bore_radius=6
+// A gear blank: a cylinder with a centre bore. Teeth count is recorded
+// in the build report; tooth cutting is a later (non-fallback) stage.
+@settings(defaultLengthUnit = mm)
+startSketchOn('XY')
+  |> circle({ center: [0, 0], radius: {{radius}} })
+  |> hole(circle({ center: [0, 0], radius: {{bore_radius}} }))
+  |> extrude(length = {{thickness}})
