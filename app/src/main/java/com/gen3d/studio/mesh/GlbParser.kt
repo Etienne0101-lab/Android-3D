@@ -21,7 +21,7 @@ object GlbParser {
     }
 
     fun parse(bytes: ByteArray): Result {
-        if (bytes.size < 20) return Result.ParseError("File too small to be a GLB (${bytes.size} bytes)")
+        if (bytes.size < 20) return Result.ParseError("File too small to be a GLB  (glTF) (${bytes.size} bytes)")
         val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         if (bb.int != 0x46546C67) return Result.ParseError("Not a GLB file (bad magic — expected 'glTF')")
         val version = bb.int
