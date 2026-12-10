@@ -25,7 +25,9 @@ jobs:
           if [ -d /tmp/v2/android-3d-v2 ]; then SRC=/tmp/v2/android-3d-v2; else SRC=/tmp/v2; fi
           echo "Source: $SRC"
           ls -la "$SRC"
-          rsync -a --exclude '.git' "$SRC"/ ./
+          echo '--- workflow files in zip vs current (shown for manual web-UI apply; not copied by runner) ---'
+          for f in .github/workflows/android.yml .github/workflows/pages.yml; do echo "== $f =="; diff -u "$f" "$SRC/$f" || true; done
+          rsync -a --exclude '.git' --exclude '.github/workflows/' "$SRC"/ ./
           rm -f .github/workflows/bootstrap.yml
           echo '--- root ---'
           ls -la
